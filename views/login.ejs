@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- css -->
+    <link rel="stylesheet" href="/css/login.css">
+    <!-- script -->
+    <script src="https://cdn.socket.io/socket.io-3.0.1.min.js"></script>
+    <script src="//code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script>
+        function login() {
+            console.log($('.id').val())
+            $.ajax({
+                type: 'POST',
+                url: 'api/login',
+                data: {
+                    id: $('.id').val(),
+                    pw: $('.pw').val()
+                },
+                xhrFields: { withCredentials: true }
+            }).then(d => {
+                console.log(d)
+                if (!d.ok) alert(d.msg);
+                else window.location.href = '/';
+            });
+        }
+        window.onload = () => {
+            $('.id').focus();
+        }
+    </script>
+    <title>로그인</title>
+</head>
+
+<body>
+    <div class="index">
+        <div class="box">
+            <h1>로그인</h1>
+            <input type="text" spellcheck="false" class="id" placeholder="아이디" />
+            <input type="password" spellcheck="false" class="pw" placeholder="비밀번호" />
+            <!-- <input type="text" placeholder="별명"/> -->
+            <p onclick="window.location.href='/register'">⚠️ 계정이 없으신가요?</p>
+            <button class="btn" onclick="login()">로그인</button>
+        </div>
+    </div>
+</body>
+<script>
+    $(".pw").on("keydown", function(e) {
+    if (e.key === "Enter") {
+      login();
+    }
+  });
+</script>
+</html>

@@ -1,0 +1,94 @@
+@import url(//spoqa.github.io/spoqa-han-sans/css/SpoqaHanSansNeo.css);
+* {
+    font-family: 'Spoqa Han Sans Neo', 'sans-serif';
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    background-color: var(--bg-color);
+}
+
+:root {
+    --bg-color: rgb(23, 23, 28);
+    --in-color: rgb(32, 32, 39);
+}
+
+input {
+    text-transform: none;
+    font-size: 16px;
+}
+
+body {
+    display: flex;
+    justify-content: center; /* 가로 중앙 */
+    align-items: center;
+    height: 100vh;
+    background-color: var(--bg-color);
+}
+
+.index {
+    background-color: var(--in-color);
+    width: 100%;
+    max-width: 430px;
+    height: 100vh;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.box * {
+    background-color: var(--in-color);
+}
+
+.box {
+    width: 90%;
+    background-color: var(--in-color);
+}
+
+.box h1 {
+    color: #fff;
+    padding-bottom: 20px;
+}
+
+input {
+    display: block;
+    font-size: 18px;
+    width: 100%;
+    margin: 15px auto;
+    border: 1px solid rgb(102, 56, 165);
+    border-radius: 8px;
+    padding: 10px;
+    transition: all 0.1s ease;
+    color: #fff;
+}
+input:focus {
+    outline: 3px solid rgb(102, 56, 165);
+}
+
+.btn {
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 16px;
+    width: 100%;
+    padding: 15px;
+    color: #fff;
+    border: 0;
+    background-color: rgb(102, 56, 165);
+    cursor: pointer;
+}
+
+.box p {
+    background-color: rgb(44, 44, 53);
+    margin-top: 40px;
+    margin-bottom: 10px;
+    color: #fff;
+    border-radius: 14px;
+    font-size: 14px;
+    padding: 12px 12px;
+    border: 1px solid rgb(221, 60, 68);
+    transition: background .1s ease-in-out;
+    cursor: pointer;
+}
+.box p:hover {
+    background-color: rgb(221, 60, 68);
+}

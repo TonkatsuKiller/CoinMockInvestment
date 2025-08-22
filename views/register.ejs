@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- css -->
+    <link rel="stylesheet" href="/css/register.css">
+    <!-- script -->
+    <script src="https://cdn.socket.io/socket.io-3.0.1.min.js"></script>
+    <script src="//code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script>
+        function login() {
+            console.log($('.id').val())
+            $.ajax({
+                type: 'POST',
+                url: 'api/register',
+                data: {
+                    id: $('.id').val(),
+                    pw: $('.pw').val(),
+                    nm: $('.nm').val()
+                }
+            }).then(d => {
+                console.log(d)
+                if (!d.ok) alert(d.msg);
+                else window.location.href = '/login';
+            });
+        }
+        window.onload = () => {
+            $('.id').focus();
+        }
+    </script>
+    <title>회원가입</title>
+</head>
+<body>
+    <div class="index">
+        <div class="box">
+            <h1>회원가입</h1>
+            <input type="text"  spellcheck="false" class="id" placeholder="아이디"/>
+            <input type="text" spellcheck="false" class="pw" placeholder="비밀번호"/>
+            <input type="text" maxlength="8" spellcheck="false" class="nm" placeholder="닉네임 (최대 8글자)"/>
+            <!-- <input type="text" placeholder="별명"/> -->
+            <p onclick="window.location.href='/login'">⚠️ 이미 계정이 있으신가요?</p>
+            <button class="btn" onclick="login()">회원가입</button>
+        </div>
+    </div>
+</body>
+<script>
+    $(".pw").on("keydown", function(e) {
+    if (e.key === "Enter") {
+      login();
+    }
+  });
+</script>
+</html>

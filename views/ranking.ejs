@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+  <title>Coin Trader</title>
+
+  <!-- 기존 CSS -->
+  <link rel="stylesheet" href="/css/ranking.css" />
+
+  <!-- libs -->
+  <script src="https://cdn.socket.io/socket.io-3.0.1.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+
+  <style>
+    /* 페이지 페이드(선택) */
+    body.fade-in  { opacity: 1; transition: opacity .2s ease; }
+    body.fade-out { opacity: 0; transition: opacity .2s ease; }
+
+    /* 정렬 바 간단 스타일 */
+    .sortbar{
+      width:90%;
+      margin: 0 auto 12px;
+      display:flex; gap:8px; justify-content:right;
+      background-color: var(--in-color);
+    }
+    .sortbar button{
+      padding:8px 12px; border-radius:999px; border:1px solid #3a3a3a; color:#fff;
+      background:#2a2a2a; cursor:pointer;
+    }
+    .sortbar button.active{ background:var(--bg-color); }
+  </style>
+</head>
+<body>
+  <div class="index">
+    <div class="menu-shell bottom">
+      <div class="menu-container">
+        <div class="indicator"></div>
+        <div class="menu-item" onclick="moveHref('/')">시장</div>
+        <div class="menu-item active">랭킹</div>
+        <div class="menu-item" onclick="moveHref('/me')">내 투자</div>
+        <div class="menu-item" id="logout" onclick="logout(this)">로그아웃</div>
+      </div>
+    </div>
+
+    <h3 class="market-title">랭킹</h3>
+
+    <!-- 정렬 토글 -->
+    <div class="sortbar">
+      <button data-sort="total" class="active">총자산</button>
+      <button data-sort="pnl">손익</button>
+      <button data-sort="rate">손익률</button>
+    </div>
+
+    <ul class="coins"></ul>
+  </div>
+
+  <script>
+    // ===== 유틸 =====
+    const ts = v => Number(v || 0).toLocaleString('ko-KR');
+    const nz = (v, d=0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+    const colorBySign = x => x > 0 ? 'rgb(221, 60, 68)' : x < 0 ? 'rgb(19, 117, 236)' : '#fff';
+    const AVATAR_FALLBACK = 'https://www.shutterstock.com/image-vector/unrecognizable-person-icon-logo-design-260nw-2229946653.jpg';
+
+    // ===== 네비/로그아웃 =====
+    function moveHref(page){
+      document.body.classList.remove('fade-in');
+      document.body.classList.add('fade-out');
+      setTimeout(()=>window.location.href=page,200);
+    }
+    async function logout(el){
+      const txt = $(el).text();
+      if (txt === '로그인') return (window.location.href = '/login');
+      try { const r = await $.post('/api/logout'); if (r?.ok) location.href='/'; } catch(_){}
+    }
+    window.moveHref = moveHref; window.logout = logout;
+
+    // ===== 상태 =====
+    const STATE = {
+      myId: '',
+      sortKey: 'total',     // 'total' | 'pnl' | 'rate'
+      users: [],            // [{uid,name,img,cash,orders:[{coin,count,cost}], total,pnl,rate,isMe}]
+      priceMap: new Map(),  // market -> price
+      coinToUsers: new Map(), // market -> Set(userIndex)
+      dirtyUsers: new Set(),  // 재계산 필요 사용자 인덱스
+      $ul: null,
+    };
+
+    // ===== 메뉴 인디케이터 =====
+    function initMenuIndicator(){
+      const items = document.querySelectorAll('.menu-item');
+      const indicator = document.querySelector('.indicator');
+      const move = el => { indicator.style.left = el.offsetLeft+'px'; indicator.style.width = el.offsetWidth+'px'; };
+      items.forEach(it=>it.addEventListener('click',()=>{
+        document.querySelector('.menu-item.active')?.classList.remove('active');
+        it.classList.add('active'); move(it);
+      }));
+      move(document.querySelector('.menu-item.active'));
+    }
+
+    // ===== 정렬 토글 =====
+    function initSortbar(){
+      document.querySelectorAll('.sortbar button').forEach(btn=>{
+        btn.addEventListener('click',()=>{
+          document.querySelector('.sortbar button.active')?.classList.remove('active');
+          btn.classList.add('active');
+          STATE.sortKey = btn.dataset.sort;
+          rerender(); // 정렬만 다시
+        });
+      });
+    }
+
+    // ===== 데이터 로드 & 모델 만들기 =====
+    async function fetchInitial(){
+      STATE.myId = '<%= session.userid %>' || '';
+      $('#logout').text(STATE.myId ? '로그아웃' : '로그인');
+
+      // 유저 목록
+      const usersRes = await $.post('/api/users').catch(()=>null);
+      const rawUsers = Array.isArray(usersRes?.users) ? usersRes.users : [];
+
+      // 코인 심볼 수집
+      const allCoins = new Set();
+      rawUsers.forEach(u=>{
+        (u.orderlist||[]).forEach(o=>{ if (o?.coin) allCoins.add(o.coin); });
+      });
+      let priceMap = new Map();
+      if (allCoins.size){
+        const mi = await $.post('/api/markets_information', { coins: Array.from(allCoins).join(',') }).catch(()=>null);
+        if (Array.isArray(mi?.data)) priceMap = new Map(mi.data.map(t=>[t.market, nz(t.trade_price,0)]));
+      }
+      STATE.priceMap = priceMap;
+
+      // 내부 모델
+      STATE.users = rawUsers
+        .filter(u => !!u?.username)
+        .map(u=>{
+          const orders = (u.orderlist||[]).map(o=>({
+            coin: o.coin,
+            count: nz(o.count,0),
+            cost:  nz(o.total_asset,0) // 원가 합
+          }));
+          const obj = {
+            uid: String(u._id || ''),
+            name: String(u.username),
+            img: u.img || AVATAR_FALLBACK,
+            cash: nz(u.money,0),
+            orders,
+            total: 0, pnl: 0, rate: '0.00',
+            isMe: STATE.myId && (STATE.myId === String(u._id))
+          };
+          computeUser(obj); // 초기 계산
+          return obj;
+        });
+
+      // coin -> users 인덱스 맵
+      STATE.coinToUsers.clear();
+      STATE.users.forEach((u, idx)=>{
+        u.orders.forEach(o=>{
+          if (!STATE.coinToUsers.has(o.coin)) STATE.coinToUsers.set(o.coin, new Set());
+          STATE.coinToUsers.get(o.coin).add(idx);
+        });
+      });
+    }
+
+    // 사용자 자산 계산
+    function computeUser(u){
+      let evalSum = 0, pnlSum = 0;
+      for (const o of u.orders){
+        const price = nz(STATE.priceMap.get(o.coin), 0);
+        const now   = price * o.count;
+        const pnl   = now - o.cost;
+        evalSum += now;
+        pnlSum  += pnl;
+      }
+      const total = u.cash + evalSum;
+      const rate  = total ? ((pnlSum / total) * 100).toFixed(2) : '0.00';
+      u.total = total; u.pnl = pnlSum; u.rate = rate;
+    }
+
+    // ===== 렌더 =====
+    function renderList(){
+      const ul = STATE.$ul[0];
+      ul.innerHTML = '';
+      const frag = document.createDocumentFragment();
+
+      const sorted = [...STATE.users];
+      if (STATE.sortKey === 'total') sorted.sort((a,b)=>b.total - a.total);
+      else if (STATE.sortKey === 'pnl') sorted.sort((a,b)=>b.pnl - a.pnl);
+      else if (STATE.sortKey === 'rate') sorted.sort((a,b)=>Number(b.rate) - Number(a.rate));
+
+      sorted.forEach((r, i)=>{
+        const li = document.createElement('li');
+        li.dataset.uid = r.uid;
+        li.innerHTML = `
+          <span class="rank">${i+1}</span>
+          <img loading="lazy" class="th" src="${r.img}" alt="avatar"/>
+          <p class="name">${r.name}<span class="${r.isMe ? 'onm' : ''}">${r.isMe ? '나' : ''}</span></p>
+          <div class="price-info">
+            <p class="price">${ts(Math.round(r.total))}원</p>
+            <p class="per" style="color:${colorBySign(r.pnl)}">
+              ${r.pnl>0?'+':''}${ts(Math.round(r.pnl))} (${Math.abs(Number(r.rate)).toFixed(2)}%)
+            </p>
+          </div>
+        `;
+        frag.appendChild(li);
+      });
+
+      ul.appendChild(frag);
+    }
+
+    // 정렬만 다시
+    function rerender(){ renderList(); }
+
+    // ===== 소켓: 실시간 가격 반영 (디바운스) =====
+    let scheduleId = null;
+    function scheduleRecalc(){
+      if (scheduleId) return;
+      scheduleId = requestAnimationFrame(()=>{
+        // 더티 유저만 재계산
+        for (const idx of STATE.dirtyUsers) computeUser(STATE.users[idx]);
+        STATE.dirtyUsers.clear();
+        renderList();
+        scheduleId = null;
+      });
+    }
+
+    function initSocket(){
+      const socket = io();
+      socket.on('realtime', (e)=>{
+        const code = e?.code;
+        const price = nz(e?.trade_price, NaN);
+        if (!code || !Number.isFinite(price)) return;
+
+        // 가격 업데이트
+        STATE.priceMap.set(code, price);
+
+        // 이 코인을 들고 있는 유저만 더티 표시
+        const set = STATE.coinToUsers.get(code);
+        if (set && set.size){
+          set.forEach(idx => STATE.dirtyUsers.add(idx));
+          scheduleRecalc();
+        }
+      });
+    }
+
+    // ===== 부트 =====
+    function initMenuClickIndicator(){
+      const items = document.querySelectorAll(".menu-item");
+      const indicator = document.querySelector(".indicator");
+      const move = (el)=>{ indicator.style.left = el.offsetLeft + "px"; indicator.style.width = el.offsetWidth + "px"; };
+      items.forEach(item=>{
+        item.addEventListener("click", ()=>{
+          document.querySelector(".menu-item.active")?.classList.remove("active");
+          item.classList.add("active"); move(item);
+        });
+      });
+      move(document.querySelector(".menu-item.active"));
+    }
+
+    window.addEventListener('DOMContentLoaded', async ()=>{
+      document.body.classList.add('fade-in');
+      initMenuIndicator();
+      initMenuClickIndicator();
+      initSortbar();
+
+      STATE.$ul = $('ul.coins');
+
+      await fetchInitial();
+      renderList();
+      initSocket();
+    });
+  </script>
+</body>
+</html>
