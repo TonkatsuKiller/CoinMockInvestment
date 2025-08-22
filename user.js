@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-await mongoose.connect("mongodb+srv://parhan:seol4425@cointrader.ksx8egs.mongodb.net/", { dbName: 'cointrader' });
+await mongoose.connect();
 const userSchema = new mongoose.Schema({
     userid: { type: String, required: true },
     username: { type: String, required: true },
